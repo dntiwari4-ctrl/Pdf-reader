@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Document body with folded corner -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,24 L62,24 L74,36 L74,80 C74,82.2 72.2,84 70,84 L38,84 C35.8,84 34,82.2 34,80 L34,24 Z" />
+    <!-- Folded corner accent -->
+    <path
+        android:fillColor="#FFD8D4"
+        android:pathData="M62,24 L62,36 L74,36 Z" />
+    <!-- Subtle document lines -->
+    <path
+        android:fillColor="#D93829"
+        android:pathData="M42,46 L66,46 L66,50 L42,50 Z" />
+    <path
+        android:fillColor="#E76F64"
+        android:pathData="M42,55 L62,55 L62,58.5 L42,58.5 Z" />
+    <path
+        android:fillColor="#E76F64"
+        android:pathData="M42,63 L56,63 L56,66.5 L42,66.5 Z" />
+    <!-- Seal badge -->
+    <path
+        android:fillColor="#3B5BDB"
+        android:pathData="M63,70m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59.5,70 L62,72.5 L66.8,67.5 L68,68.7 L62,74.8 L58.3,71.2 Z" />
+</vector>

@@ -1,0 +1,6 @@
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+-keep class com.tom_roush.** { *; }
+-dontwarn com.tom_roush.**
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
