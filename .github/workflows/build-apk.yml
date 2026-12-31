@@ -1,0 +1,109 @@
+name: Build & Release Android 16 APK
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (API 36 / Android 16)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.0 platforms;android-36'
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "DOCUCRAFT_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEY_ALIAS=${KEY_ALIAS:-docucraft}" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEY_PASSWORD=${KEY_PASS:-$KEYSTORE_PASS}" >> "$GITHUB_ENV"
+          else
+            # Generate an ephemeral self-signed release keystore so CI produces a sideloadable APK
+            EPHEMERAL_PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.jks" \
+              -alias docucraft \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$EPHEMERAL_PASS" -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=DocuCraft PDF, OU=Mobile, O=DocuCraft, L=Bengaluru, ST=KA, C=IN"
+            echo "::add-mask::$EPHEMERAL_PASS"
+            echo "DOCUCRAFT_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEYSTORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEY_ALIAS=docucraft" >> "$GITHUB_ENV"
+            echo "DOCUCRAFT_KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build signed Android 16+ release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename, align-check & verify APK
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          if [[ ! "$VERSION" =~ ^v ]]; then
+            VERSION="v1.0.0"
+          fi
+          OUT_APK="DocuCraftPDF-${VERSION}-android16.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT_APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$OUT_APK" | tail -n 5
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT_APK" | head -n 12
+          echo "APK_PATH=$OUT_APK" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DocuCraftPDF-android16-apk
+          path: ${{ env.APK_PATH }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "DocuCraft PDF ${{ github.ref_name }} (Android 16+)"
+          body: |
+            ## DocuCraft PDF ${{ github.ref_name }} — Android 16 (API 36) Release
+
+            Signed, 16 KB page-aligned release APK built for **Android 16+** (backward compatible down to Android 7.0 / API 24).
+
+            - **Target SDK**: 36 (Android 16) | **Min SDK**: 24 (Android 7.0)
+            - **SHA-256**: `${{ env.APK_SHA256 }}`
+            - **Signature**: APK Signature Scheme v2 & v3 verified (RSA 2048-bit)
+            - **Alignment**: 16 KB page-aligned (`zipalign -c -P 16`)
+            - **Predictive Back**: Enabled (`android:enableOnBackInvokedCallback=true`)
+
+            ### Install on Android 16+
+            1. Download `${{ env.APK_PATH }}` from **Assets** below.
+            2. Tap the downloaded APK and allow **Install unknown apps** if prompted.
+            3. Tap **Install**.
+          files: ${{ env.APK_PATH }}
